@@ -1,0 +1,36 @@
+{
+  "cluster": "research-assistant-cluster",
+  "serviceName": "research-assistant-service",
+  "taskDefinition": "research-assistant:1",
+  "desiredCount": 2,
+  "launchType": "EC2",
+  "deploymentConfiguration": {
+    "maximumPercent": 200,
+    "minimumHealthyPercent": 100,
+    "deploymentCircuitBreaker": {
+      "enable": true,
+      "rollback": true
+    }
+  },
+  "placementStrategy": [
+    {
+      "type": "spread",
+      "field": "instanceId"
+    }
+  ],
+  "loadBalancers": [
+    {
+      "targetGroupArn": "arn:aws:elasticloadbalancing:us-east-1:ACCOUNT_ID:targetgroup/research-assistant/xxx",
+      "containerName": "streamlit",
+      "containerPort": 8501
+    }
+  ],
+  "networkConfiguration": {
+    "awsvpcConfiguration": {
+      "subnets": ["subnet-xxx"],
+      "securityGroups": ["sg-xxx"],
+      "assignPublicIp": "ENABLED"
+    }
+  },
+  "serviceName": "research-assistant-service"
+}

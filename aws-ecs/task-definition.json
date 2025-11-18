@@ -1,0 +1,222 @@
+{
+  "family": "research-assistant",
+  "networkMode": "bridge",
+  "requiresCompatibilities": ["EC2"],
+  "cpu": "256",
+  "memory": "512",
+  "containerDefinitions": [
+    {
+      "name": "redis",
+      "image": "redis:7.0-alpine",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 6379,
+          "hostPort": 6379,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [],
+      "command": [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--requirepass",
+        "redis123"
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/research-assistant/redis",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "redis-cli -a redis123 ping"],
+        "interval": 5,
+        "timeout": 3,
+        "retries": 5,
+        "startPeriod": 10
+      }
+    },
+    {
+      "name": "streamlit",
+      "image": "your-account-id.dkr.ecr.us-east-1.amazonaws.com/research-assistant:latest",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 8501,
+          "hostPort": 8501,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "REDIS_URL",
+          "value": "redis://:redis123@localhost:6379/0"
+        },
+        {
+          "name": "CHAT_MODEL",
+          "value": "gpt-4o-mini"
+        },
+        {
+          "name": "EMBEDDING_MODEL",
+          "value": "text-embedding-3-small"
+        },
+        {
+          "name": "EMBEDDING_MAX_RETRIES",
+          "value": "3"
+        },
+        {
+          "name": "EMBEDDING_BACKOFF_BASE",
+          "value": "1.0"
+        },
+        {
+          "name": "EMBEDDING_BACKOFF_MAX",
+          "value": "10.0"
+        },
+        {
+          "name": "EMBEDDING_BATCH_SIZE",
+          "value": "32"
+        },
+        {
+          "name": "EMBEDDING_DEGRADED_TTL",
+          "value": "3600"
+        },
+        {
+          "name": "DEBUG",
+          "value": "false"
+        },
+        {
+          "name": "PYTHONUNBUFFERED",
+          "value": "1"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "OPENAI_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:research-assistant/openai-key"
+        }
+      ],
+      "dependsOn": [
+        {
+          "containerName": "redis",
+          "condition": "HEALTHY"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/research-assistant/streamlit",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -f http://localhost:8501/_stcore/health || exit 1"],
+        "interval": 30,
+        "timeout": 10,
+        "retries": 3,
+        "startPeriod": 40
+      },
+      "mountPoints": [
+        {
+          "containerPath": "/app/data",
+          "sourceVolume": "app-data"
+        },
+        {
+          "containerPath": "/app/logs",
+          "sourceVolume": "app-logs"
+        }
+      ]
+    },
+    {
+      "name": "api",
+      "image": "your-account-id.dkr.ecr.us-east-1.amazonaws.com/research-assistant-api:latest",
+      "essential": false,
+      "portMappings": [
+        {
+          "containerPort": 8000,
+          "hostPort": 8000,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        {
+          "name": "REDIS_URL",
+          "value": "redis://:redis123@localhost:6379/0"
+        },
+        {
+          "name": "CHAT_MODEL",
+          "value": "gpt-4o-mini"
+        },
+        {
+          "name": "EMBEDDING_MODEL",
+          "value": "text-embedding-3-small"
+        },
+        {
+          "name": "DEBUG",
+          "value": "false"
+        },
+        {
+          "name": "PYTHONUNBUFFERED",
+          "value": "1"
+        }
+      ],
+      "secrets": [
+        {
+          "name": "OPENAI_API_KEY",
+          "valueFrom": "arn:aws:secretsmanager:us-east-1:ACCOUNT_ID:secret:research-assistant/openai-key"
+        }
+      ],
+      "dependsOn": [
+        {
+          "containerName": "redis",
+          "condition": "HEALTHY"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/research-assistant/api",
+          "awslogs-region": "us-east-1",
+          "awslogs-stream-prefix": "ecs"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"],
+        "interval": 30,
+        "timeout": 10,
+        "retries": 3,
+        "startPeriod": 40
+      },
+      "mountPoints": [
+        {
+          "containerPath": "/app/data",
+          "sourceVolume": "app-data"
+        },
+        {
+          "containerPath": "/app/logs",
+          "sourceVolume": "app-logs"
+        }
+      ]
+    }
+  ],
+  "volumes": [
+    {
+      "name": "app-data",
+      "host": {
+        "sourcePath": "/mnt/efs/data"
+      }
+    },
+    {
+      "name": "app-logs",
+      "host": {
+        "sourcePath": "/mnt/efs/logs"
+      }
+    }
+  ],
+  "taskRoleArn": "arn:aws:iam::ACCOUNT_ID:role/ecsTaskRole",
+  "executionRoleArn": "arn:aws:iam::ACCOUNT_ID:role/ecsTaskExecutionRole"
+}
